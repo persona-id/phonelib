@@ -153,7 +153,7 @@ module Phonelib
     # * +phone+ - phone number for parsing
     # * +data+  - country data
     def phone_match_data?(phone, data, possible = false)
-      return unless phone.match?(cr("^0{2}?(#{data[Core::INTERNATIONAL_PREFIX]})?#{data[Core::COUNTRY_CODE]}"))
+      return unless phone.match?(phone_match_regexp(data))
 
       type = possible ? Core::POSSIBLE_PATTERN : Core::VALID_PATTERN
       phone.match full_regex_for_data(data, type, false)
@@ -219,8 +219,29 @@ module Phonelib
     # * +number+ - phone number for validation
     # * +regex+ - regex for perfoming a validation
     def number_match?(number, regex)
-      match = number.match(cr("^(?:#{regex})$"))
+      match = number.match(complete_pattern_regexp(regex))
       match && match.to_s.length == number.length
+    end
+
+
+    # Prevent major String allocations by caching this Regexp used in the
+    # `phone_match_data?` hotspot.
+    PHONE_MATCH_REGEXPS = Hash.new do |h, international_prefix|
+      h[international_prefix] = Hash.new do |h2, country_code|
+        h2[country_code] = Regexp.new("^0{2}?(#{international_prefix})?#{country_code}")
+      end
+    end
+    private_constant :PHONE_MATCH_REGEXPS
+
+    PATTERN_REGEXPS = Hash.new { |h,k| h[k] = Regexp.new("^(?:#{k})$") }
+    private_constant :PATTERN_REGEXPS
+
+    def phone_match_regexp(data)
+      PHONE_MATCH_REGEXPS.dig(data[Core::INTERNATIONAL_PREFIX], data[Core::COUNTRY_CODE])
+    end
+
+    def complete_pattern_regexp(pattern)
+      PATTERN_REGEXPS[pattern]
     end
   end
 end
